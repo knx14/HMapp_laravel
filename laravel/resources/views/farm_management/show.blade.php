@@ -6,8 +6,58 @@
 @endsection
 
 @section('content')
+<style>
+    .farm-detail { container-type: inline-size; container-name: farm; }
+    .farm-detail-board {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.5rem;
+    }
+    .farm-detail-board > * { min-width: 0; }
+    #measurement-date { max-width: 100%; }
+    #map { width: 100%; height: 28rem; max-width: 100%; }
+    .farm-detail-series { container-type: inline-size; container-name: series; }
+    .farm-detail-series-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.5rem;
+    }
+    .farm-detail-chart { position: relative; height: 16rem; min-width: 0; }
+    #chart-container { min-width: 0; }
+    .farm-detail-chart canvas,
+    #chart-container canvas {
+        display: block;
+        width: 100% !important;
+        height: 100% !important;
+    }
+    .farm-detail-timeline { container-type: inline-size; container-name: timeline; }
+    .work-log-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.75rem;
+    }
+    .work-log-grid input,
+    .work-log-grid select,
+    .work-log-grid textarea { max-width: 100%; min-width: 0; }
+    .work-log-grid span.flex { flex-wrap: wrap; min-width: 0; }
+    .work-log-span { grid-column: 1 / -1; }
+    @container farm (min-width: 40rem) {
+        .farm-detail-board { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+        .farm-detail-timeline { grid-column: 1 / -1; }
+    }
+    @container farm (min-width: 60rem) {
+        .farm-detail-board { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.95fr); }
+        .farm-detail-timeline { grid-column: auto; }
+    }
+    @container series (min-width: 40rem) {
+        .farm-detail-series-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    }
+    @container timeline (min-width: 36rem) {
+        .work-log-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    }
+</style>
 <div class="py-8">
-    <div class="max-w-7xl mx-auto px-4 space-y-6">
+    <div class="farm-detail max-w-7xl mx-auto px-4 space-y-6">
         <a href="{{ route('farm-management.index') }}" class="inline-flex items-center text-blue-600 hover:text-blue-800 font-semibold">
             圃場一覧に戻る
         </a>
@@ -43,8 +93,11 @@
                     <a href="{{ route('farm-management.edit', $farm) }}" class="text-blue-600 hover:text-blue-800 font-semibold">編集</a>
                 @endcan
             </div>
+        </div>
 
-            <form method="GET" action="{{ route('farm-management.show', $farm) }}" class="mt-6">
+        <div class="farm-detail-board">
+        <div class="farm-detail-map bg-white rounded-2xl shadow p-6">
+            <form method="GET" action="{{ route('farm-management.show', $farm) }}" class="mb-6">
                 <label for="measurement-date" class="block text-sm font-medium text-gray-700">測定日</label>
                 <select id="measurement-date" name="date" onchange="this.form.submit()" class="mt-1 w-64 border rounded py-2">
                     @forelse($dates as $date)
@@ -54,12 +107,9 @@
                     @endforelse
                 </select>
             </form>
-        </div>
-
-        <div class="bg-white rounded-2xl shadow p-6">
-            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div class="mb-4">
                 <h3 class="text-lg font-semibold">推定値のヒートマップ</h3>
-                <div class="flex flex-wrap gap-2" id="parameter-switch">
+                <div class="flex flex-wrap gap-2 mt-3" id="parameter-switch">
                     @foreach (['CEC', 'CaO', 'MgO', 'K2O'] as $parameter)
                         <button type="button" data-parameter="{{ $parameter }}"
                                 class="parameter-button px-3 py-1 rounded-full border text-sm {{ $loop->first ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700' }}">
@@ -80,10 +130,7 @@
                     <span id="colorbar-max"></span>
                 </div>
             </div>
-        </div>
-
-        <div class="bg-white rounded-2xl shadow p-6">
-            <h3 class="text-lg font-semibold mb-4">土壌分析レーダーチャート</h3>
+            <h3 class="text-lg font-semibold mt-6 mb-4">土壌分析レーダーチャート</h3>
             <div id="chart-placeholder" class="bg-gray-50 p-8 rounded-lg text-center text-gray-500">
                 地図上の測定点をクリックすると、その地点のレーダーチャートを表示します。
             </div>
@@ -93,9 +140,9 @@
             <div id="chart-info" class="mt-2 text-sm text-gray-600"></div>
         </div>
 
-        <div class="bg-white rounded-2xl shadow p-6">
+        <div class="farm-detail-series bg-white rounded-2xl shadow p-6">
             <h3 class="text-lg font-semibold mb-4">推定値の時系列</h3>
-            <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <div class="farm-detail-series-grid">
                 @foreach (['CEC', 'CaO', 'MgO', 'K2O'] as $parameter)
                     @php $item = $series[$parameter]; @endphp
                     <div>
@@ -106,25 +153,25 @@
                         @if(count($item['points']) === 0)
                             <p class="mt-3 text-sm text-gray-500">測定データがありません。</p>
                         @else
-                            <div class="mt-2 h-64"><canvas id="chart-{{ $parameter }}"></canvas></div>
+                            <div class="farm-detail-chart mt-2"><canvas id="chart-{{ $parameter }}"></canvas></div>
                         @endif
                     </div>
                 @endforeach
             </div>
         </div>
 
-        <div id="timeline" class="bg-white rounded-2xl shadow p-6">
+        <div id="timeline" class="farm-detail-timeline bg-white rounded-2xl shadow p-6">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <h3 class="text-lg font-semibold">タイムライン</h3>
             </div>
 
             @if($canManageWorkLogs)
-                <form method="POST" action="{{ route('farm-management.work-logs.store', $farm) }}" class="mb-6 grid grid-cols-1 md:grid-cols-2 gap-3 border rounded-lg p-4">
+                <form method="POST" action="{{ route('farm-management.work-logs.store', $farm) }}" class="work-log-grid mb-6 border rounded-lg p-4">
                     @csrf
                     @if($selectedDate)
                         <input type="hidden" name="return_date" value="{{ $selectedDate }}">
                     @endif
-                    <div class="md:col-span-2 font-semibold">＋作業記録</div>
+                    <div class="work-log-span font-semibold">＋作業記録</div>
                     <label class="text-sm">作業種別
                         <select name="work_type" required class="mt-1 w-full border rounded px-2 py-1">
                             @foreach($workTypes as $value => $label)
@@ -144,7 +191,7 @@
                             <input type="text" name="amount_unit" maxlength="16" placeholder="kg" value="{{ old('amount_unit') }}" class="w-24 border rounded px-2 py-1">
                         </span>
                     </label>
-                    <label class="text-sm md:col-span-2">メモ
+                    <label class="work-log-span text-sm">メモ
                         <textarea name="detail" rows="2" class="mt-1 w-full border rounded px-2 py-1">{{ old('detail') }}</textarea>
                     </label>
                     <div>
@@ -193,7 +240,7 @@
                                     <div class="mt-3 flex flex-wrap gap-4">
                                         <details>
                                             <summary class="cursor-pointer text-sm text-blue-700">編集</summary>
-                                            <form method="POST" action="{{ route('farm-management.work-logs.update', [$farm, $item['id']]) }}" class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+                                            <form method="POST" action="{{ route('farm-management.work-logs.update', [$farm, $item['id']]) }}" class="work-log-grid mt-3">
                                                 @csrf
                                                 @method('PUT')
                                                 @if($selectedDate)<input type="hidden" name="return_date" value="{{ $selectedDate }}">@endif
@@ -216,7 +263,7 @@
                                                         <input type="text" name="amount_unit" maxlength="16" value="{{ $item['amount_unit'] }}" class="w-24 border rounded px-2 py-1">
                                                     </span>
                                                 </label>
-                                                <label class="text-sm md:col-span-2">メモ
+                                                <label class="work-log-span text-sm">メモ
                                                     <textarea name="detail" rows="2" class="mt-1 w-full border rounded px-2 py-1">{{ $item['detail'] }}</textarea>
                                                 </label>
                                                 <div><button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg">保存</button></div>
@@ -235,6 +282,7 @@
                     @endforeach
                 </ol>
             @endif
+        </div>
         </div>
     </div>
 </div>
@@ -649,6 +697,27 @@
             document.getElementById('map-empty').classList.remove('hidden');
         }
     });
+
+    const visuals = document.querySelector('.farm-detail-board');
+    if (visuals && 'ResizeObserver' in window) {
+        let frame = 0;
+        const observer = new ResizeObserver(() => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => {
+                if (map && window.google && google.maps && google.maps.event) {
+                    google.maps.event.trigger(map, 'resize');
+                }
+                if (window.Chart) {
+                    ['radarChart', 'chart-CEC', 'chart-CaO', 'chart-MgO', 'chart-K2O'].forEach((id) => {
+                        const canvas = document.getElementById(id);
+                        const chart = canvas ? Chart.getChart(canvas) : null;
+                        if (chart) chart.resize();
+                    });
+                }
+            });
+        });
+        observer.observe(visuals);
+    }
 })();
 </script>
 @endsection
