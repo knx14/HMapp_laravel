@@ -22,6 +22,7 @@ class DashboardController extends Controller
             ->leftJoin('app_users', 'app_users.id', '=', 'farms.app_user_id')
             ->select([
                 'uploads.id',
+                'uploads.farm_id',
                 'uploads.measurement_date',
                 'uploads.measured_at',
                 'uploads.measurement_number',

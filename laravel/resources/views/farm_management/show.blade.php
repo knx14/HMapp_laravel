@@ -46,7 +46,7 @@
 
             <form method="GET" action="{{ route('farm-management.show', $farm) }}" class="mt-6">
                 <label for="measurement-date" class="block text-sm font-medium text-gray-700">測定日</label>
-                <select id="measurement-date" name="date" onchange="this.form.submit()" class="mt-1 border rounded px-3 py-2">
+                <select id="measurement-date" name="date" onchange="this.form.submit()" class="mt-1 w-64 border rounded py-2">
                     @forelse($dates as $date)
                         <option value="{{ $date }}" @selected($date === $selectedDate)>{{ $date }}</option>
                     @empty
