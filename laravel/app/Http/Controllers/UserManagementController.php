@@ -44,17 +44,7 @@ class UserManagementController extends Controller
             $query->where('role', $role);
         }
 
-        $users = $query
-            ->withCount([
-                'farms as registered_farm_count' => function (Builder $farms): void {
-                    $farms->whereNull('farms.hidden_at');
-                },
-                'ownedUploads as measurement_point_count' => function (Builder $uploads): void {
-                    $uploads->whereNull('farms.hidden_at')
-                        ->where('uploads.status', Upload::STATUS_COMPLETED)
-                        ->whereHas('analysisResult');
-                },
-            ])
+        $users = $this->withListCounts($query)
             ->orderByDesc('id')
             ->paginate(20);
 
@@ -157,8 +147,9 @@ class UserManagementController extends Controller
             'user_ids.required' => 'ダウンロードするユーザーを選択してください。',
         ]);
 
-        $users = AppUser::query()
-            ->whereIn('id', array_map('intval', $validated['user_ids']))
+        $users = $this->withListCounts(
+            AppUser::query()->whereIn('id', array_map('intval', $validated['user_ids']))
+        )
             ->orderBy('id')
             ->get();
 
@@ -284,6 +275,20 @@ class UserManagementController extends Controller
     /**
      * @return array<string, string>
      */
+    private function withListCounts(Builder $query): Builder
+    {
+        return $query->withCount([
+            'farms as registered_farm_count' => function (Builder $farms): void {
+                $farms->whereNull('farms.hidden_at');
+            },
+            'ownedUploads as measurement_point_count' => function (Builder $uploads): void {
+                $uploads->whereNull('farms.hidden_at')
+                    ->where('uploads.status', Upload::STATUS_COMPLETED)
+                    ->whereHas('analysisResult');
+            },
+        ]);
+    }
+
     private function filters(Request $request): array
     {
         return array_filter([

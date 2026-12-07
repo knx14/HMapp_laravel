@@ -6,6 +6,7 @@ use App\Enums\WorkType;
 use App\Http\Requests\SaveFarmRequest;
 use App\Models\AppUser;
 use App\Models\Farm;
+use App\Models\Upload;
 use App\Services\Farms\FarmDeleter;
 use App\Services\Results\FarmTimelineService;
 use App\Services\Results\ResultsAggregationService;
@@ -100,7 +101,10 @@ class FarmManagementController extends Controller
             'farm' => $farm->load('appUser'),
             'dates' => $dates,
             'selectedDate' => $selectedDate,
-            'points' => $selectedDate ? $this->results->fetchPointsForFarmDate((int) $farm->id, $selectedDate) : [],
+            'points' => $this->pointsForViewer(
+                $selectedDate ? $this->results->fetchPointsForFarmDate((int) $farm->id, $selectedDate) : [],
+                $request->user(),
+            ),
             'boundary' => $this->results->normalizeBoundaryPolygon($farm->boundary_polygon),
             'series' => $series,
             'timeline' => $timeline->get((int) $farm->id),
@@ -108,6 +112,35 @@ class FarmManagementController extends Controller
             'workTypes' => collect(WorkType::cases())->mapWithKeys(fn (WorkType $type) => [$type->value => $type->label()]),
             'isAdmin' => $request->user()->isAdmin(),
         ]);
+    }
+
+    /**
+     * 地点の移動可否は、測定詳細と同じ Web の update 権限で点ごとに決める。
+     *
+     * @param  array<int, array<string, mixed>>  $points
+     * @return array<int, array<string, mixed>>
+     */
+    private function pointsForViewer(array $points, AppUser $user): array
+    {
+        if ($points === []) {
+            return [];
+        }
+
+        $uploads = Upload::query()
+            ->with(['farm.appUser', 'analysisResult'])
+            ->whereIn('id', array_column($points, 'upload_id'))
+            ->get()
+            ->keyBy('id');
+
+        return array_map(function (array $point) use ($uploads, $user): array {
+            $upload = $uploads->get($point['upload_id']);
+            $point['can_move_location'] = $upload !== null
+                && ! $upload->trashed()
+                && $upload->analysisResult !== null
+                && Gate::forUser($user)->allows('update', $upload);
+
+            return $point;
+        }, $points);
     }
 
     public function create(Request $request)

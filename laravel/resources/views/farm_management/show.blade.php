@@ -119,6 +119,16 @@
                 </div>
             </div>
             <div id="map" class="relative w-full h-[28rem] overflow-hidden bg-gray-200 rounded-lg"></div>
+            <div id="pin-adjust" class="hidden mt-3">
+                <p id="pin-adjust-target" class="text-sm text-gray-800"></p>
+                <div class="mt-2 flex flex-wrap gap-2">
+                    <button type="button" id="pin-adjust-start" class="bg-white border border-blue-600 text-blue-700 font-bold py-2 px-4 rounded-lg">位置を調整</button>
+                    <button type="button" id="pin-adjust-save" class="hidden bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg">この地点で保存</button>
+                    <button type="button" id="pin-adjust-cancel" class="hidden bg-white border border-gray-400 text-gray-700 font-bold py-2 px-4 rounded-lg">キャンセル</button>
+                </div>
+            </div>
+            <p id="pin-adjust-note" class="mt-2 text-sm text-gray-600"></p>
+            <div id="pin-adjust-error" class="hidden mt-2 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded text-sm"></div>
             <p id="map-empty" class="hidden mt-3 text-sm text-gray-500">この測定日の地点がありません。</p>
             <div id="colorbar-container" class="mt-4 hidden">
                 <div class="mb-2">
@@ -295,6 +305,8 @@
     const boundary = @json($boundary);
     const series = @json($series);
     const measurementsUrl = @json(route('measurements.index'));
+    const locationUrl = (uploadId) => `{{ url('/measurements') }}/${uploadId}/location`;
+    const CSRF_TOKEN = @json(csrf_token());
     const PARAMETERS = ['CEC', 'CaO', 'MgO', 'K2O'];
 
     let map = null;
@@ -304,6 +316,10 @@
     let infoWindow = null;
     let radarChart = null;
     let parameter = 'CEC';
+    let selectedPin = null;
+    let adjusting = false;
+    let pendingPosition = null;
+    let saving = false;
 
     function loadGoogleMaps() {
         return new Promise((resolve, reject) => {
@@ -562,7 +578,160 @@
         info.textContent = `${numberText}  K2O ${k2o.toFixed(1)}% / CaO ${cao.toFixed(1)}% / MgO ${mgo.toFixed(1)}%（CEC ${cec}）`;
     }
 
+    function pinLabel(point) {
+        return point.measurement_number === null || point.measurement_number === undefined
+            ? '番号なし'
+            : `測定番号 ${point.measurement_number}`;
+    }
+
+    function showAdjustError(message) {
+        const error = document.getElementById('pin-adjust-error');
+        error.textContent = message;
+        error.classList.remove('hidden');
+    }
+
+    function clearAdjustError() {
+        const error = document.getElementById('pin-adjust-error');
+        error.textContent = '';
+        error.classList.add('hidden');
+    }
+
+    function setAdjustButtons(mode) {
+        document.getElementById('pin-adjust-start').classList.toggle('hidden', mode !== 'ready');
+        document.getElementById('pin-adjust-save').classList.toggle('hidden', mode !== 'adjusting');
+        document.getElementById('pin-adjust-cancel').classList.toggle('hidden', mode !== 'adjusting');
+    }
+
+    function leavePinSelection() {
+        if (selectedPin) {
+            selectedPin.marker.setDraggable(false);
+            selectedPin.marker.setPosition(selectedPin.origin);
+        }
+        selectedPin = null;
+        adjusting = false;
+        pendingPosition = null;
+        document.getElementById('pin-adjust').classList.add('hidden');
+        document.getElementById('pin-adjust-note').textContent = '';
+        clearAdjustError();
+    }
+
+    function outsideBoundary(latLng) {
+        return boundary.length >= 3
+            && polygon
+            && window.google
+            && google.maps.geometry
+            && google.maps.geometry.poly
+            && !google.maps.geometry.poly.containsLocation(latLng, polygon);
+    }
+
+    function selectPin(point, marker) {
+        if (saving) return;
+        if (!selectedPin || selectedPin.marker !== marker) {
+            leavePinSelection();
+        }
+        selectedPin = {
+            point,
+            marker,
+            origin: { lat: point.lat, lng: point.lng },
+        };
+        const panel = document.getElementById('pin-adjust');
+        if (!point.can_move_location) {
+            panel.classList.add('hidden');
+            return;
+        }
+        panel.classList.remove('hidden');
+        document.getElementById('pin-adjust-target').textContent = `${pinLabel(point)} を選択しています。`;
+        if (!adjusting) {
+            document.getElementById('pin-adjust-note').textContent = '';
+        }
+        clearAdjustError();
+        setAdjustButtons(adjusting ? 'adjusting' : 'ready');
+    }
+
+    function startAdjust() {
+        if (saving || !selectedPin || !selectedPin.point.can_move_location) return;
+        adjusting = true;
+        pendingPosition = null;
+        selectedPin.marker.setDraggable(true);
+        setAdjustButtons('adjusting');
+        clearAdjustError();
+        document.getElementById('pin-adjust-note').textContent = 'このピンだけをドラッグします。ほかのピンと圃場の境界はそのままです。';
+        google.maps.event.clearListeners(selectedPin.marker, 'dragend');
+        selectedPin.marker.addListener('dragend', () => {
+            const moved = selectedPin.marker.getPosition();
+            if (outsideBoundary(moved) && !confirm('圃場の境界の外です。この位置に動かしますか？')) {
+                selectedPin.marker.setPosition(selectedPin.origin);
+                pendingPosition = null;
+                document.getElementById('pin-adjust-note').textContent = '境界の外への移動を取り消しました。元の位置です。';
+                return;
+            }
+            pendingPosition = { latitude: moved.lat(), longitude: moved.lng() };
+            document.getElementById('pin-adjust-note').textContent = 'この位置で保存できます。キャンセルすると元の位置に戻ります。';
+        });
+    }
+
+    function cancelAdjust() {
+        if (saving || !selectedPin) return;
+        selectedPin.marker.setDraggable(false);
+        selectedPin.marker.setPosition(selectedPin.origin);
+        google.maps.event.clearListeners(selectedPin.marker, 'dragend');
+        adjusting = false;
+        pendingPosition = null;
+        setAdjustButtons('ready');
+        clearAdjustError();
+        document.getElementById('pin-adjust-note').textContent = '元の位置に戻しました。';
+    }
+
+    async function saveAdjust() {
+        if (saving || !selectedPin || !selectedPin.point.can_move_location) return;
+        if (!pendingPosition) {
+            showAdjustError('ピンを動かしてから保存してください。位置は変わっていません。');
+            return;
+        }
+        saving = true;
+        const saveButton = document.getElementById('pin-adjust-save');
+        saveButton.disabled = true;
+        clearAdjustError();
+        const uploadId = selectedPin.point.upload_id;
+        const origin = selectedPin.origin;
+        try {
+            const response = await fetch(locationUrl(uploadId), {
+                method: 'PATCH',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': CSRF_TOKEN,
+                },
+                body: JSON.stringify(pendingPosition),
+            });
+            const json = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                const messages = json.errors ? Object.values(json.errors).flat() : [json.message || '測定地点を保存できませんでした。'];
+                throw new Error(messages.join('\n'));
+            }
+            selectedPin.point.lat = pendingPosition.latitude;
+            selectedPin.point.lng = pendingPosition.longitude;
+            selectedPin = null;
+            adjusting = false;
+            pendingPosition = null;
+            drawParameter();
+            document.getElementById('pin-adjust-note').textContent = '測定地点を保存しました。';
+        } catch (error) {
+            if (selectedPin) {
+                selectedPin.marker.setPosition(origin);
+                pendingPosition = null;
+            }
+            const reason = error instanceof TypeError ? '通信に失敗しました。' : error.message;
+            showAdjustError(`${reason} 位置は保存されていません。もう一度お試しください。`);
+            document.getElementById('pin-adjust-note').textContent = '元の位置に戻しました。';
+        } finally {
+            saving = false;
+            saveButton.disabled = false;
+        }
+    }
+
     function drawParameter() {
+        leavePinSelection();
         clearLayers();
         const samples = samplesFor(parameter);
         document.getElementById('map-empty').classList.toggle('hidden', points.length > 0);
@@ -613,6 +782,7 @@
                 );
                 infoWindow.open({ map, anchor: marker });
                 showRadar(point);
+                selectPin(point, marker);
             });
             markers.push(marker);
         });
@@ -642,9 +812,16 @@
         });
     }
 
+    document.getElementById('pin-adjust-start').addEventListener('click', startAdjust);
+    document.getElementById('pin-adjust-save').addEventListener('click', saveAdjust);
+    document.getElementById('pin-adjust-cancel').addEventListener('click', cancelAdjust);
+    document.getElementById('measurement-date').form.addEventListener('submit', (event) => {
+        if (saving) event.preventDefault();
+    });
+
     document.getElementById('parameter-switch').addEventListener('click', (event) => {
         const button = event.target.closest('[data-parameter]');
-        if (!button || !map) return;
+        if (!button || !map || saving) return;
         parameter = button.dataset.parameter;
         document.querySelectorAll('.parameter-button').forEach((item) => {
             const active = item.dataset.parameter === parameter;

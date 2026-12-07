@@ -24,7 +24,7 @@ class MeasurementCsvExporter
      */
     public function header(bool $includeRaw): array
     {
-        $header = ['圃場名', '栽培方式', '作物種別', '測定番号', '測定日', '緯度', '経度', ...self::PARAMETERS];
+        $header = ['測定ID', '圃場名', '栽培方式', '作物種別', '測定番号', '測定日', '緯度', '経度', ...self::PARAMETERS];
 
         if (!$includeRaw) {
             return $header;
@@ -69,6 +69,7 @@ class MeasurementCsvExporter
     private function row(Upload $upload, ?AnalysisResult $point, Collection $values, bool $includeRaw): array
     {
         $row = [
+            (string) $upload->id,
             (string) $upload->farm_name,
             (string) $upload->cultivation_method,
             (string) $upload->crop_type,

@@ -114,6 +114,9 @@
                                 <th class="px-6 py-4 text-left">
                                     <input type="checkbox" id="measurement-select-all" class="rounded" aria-label="このページをすべて選択">
                                 </th>
+                                @if($isAdmin)
+                                    <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">測定ID</th>
+                                @endif
                                 <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">ユーザー名</th>
                                 <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">圃場名</th>
                                 <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">栽培方式</th>
@@ -121,7 +124,6 @@
                                 <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">測定日</th>
                                 <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">測定番号</th>
                                 @if($isAdmin)
-                                    <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">測定ID</th>
                                     <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">削除日時</th>
                                 @endif
                             </tr>
@@ -132,6 +134,9 @@
                                     <td class="px-6 py-4">
                                         <input type="checkbox" name="upload_ids[]" value="{{ $upload->id }}" form="measurement-export-form" class="measurement-row-check rounded" aria-label="選択">
                                     </td>
+                                    @if($isAdmin)
+                                        <td class="px-6 py-4 text-sm">{{ $upload->id }}</td>
+                                    @endif
                                     <td class="px-6 py-4 text-sm">{{ $upload->user_name ?? '-' }}</td>
                                     <td class="px-6 py-4 text-sm">{{ $upload->farm_name }}</td>
                                     <td class="px-6 py-4 text-sm">{{ $upload->cultivation_method }}</td>
@@ -139,7 +144,6 @@
                                     <td class="px-6 py-4 text-sm">{{ $upload->measuredAtLabel() }}</td>
                                     <td class="px-6 py-4 text-sm">{{ $upload->measurement_number }}</td>
                                     @if($isAdmin)
-                                        <td class="px-6 py-4 text-sm">{{ $upload->id }}</td>
                                         <td class="px-6 py-4 text-sm">{{ $upload->deleted_at?->copy()->timezone(config('measurements.display_timezone'))->format('Y-m-d H:i:s') }}</td>
                                     @endif
                                 </tr>
