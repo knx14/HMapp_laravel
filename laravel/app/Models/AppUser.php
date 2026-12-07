@@ -69,4 +69,12 @@ class AppUser extends Authenticatable
 	{
 		return $this->hasMany(AdminRoleEvent::class)->latest('created_at')->latest('id');
 	}
+
+	/**
+	 * 管理者が所属を訂正した履歴。権限の履歴とは別テーブル。
+	 */
+	public function organizationCorrectionEvents(): HasMany
+	{
+		return $this->hasMany(OrganizationCorrectionEvent::class)->latest('created_at')->latest('id');
+	}
 }

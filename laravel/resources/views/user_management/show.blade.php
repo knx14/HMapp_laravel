@@ -24,7 +24,18 @@
             <p class="text-gray-700"><span class="font-semibold">Cognito Sub:</span> {{ $user->cognito_sub ?? '-' }}</p>
             <p class="text-gray-700"><span class="font-semibold">登録日:</span> {{ $user->created_at?->copy()->timezone(config('measurements.display_timezone'))->format('Y-m-d H:i') ?? '-' }}</p>
             <p class="text-gray-700"><span class="font-semibold">所属:</span> {{ $user->organization ?? '未入力' }}</p>
-            <p class="text-xs text-gray-500">所属は本人が設定します。管理者は変更できません。</p>
+            <form method="POST" action="{{ route('user-management.organization', $user) }}" class="space-y-2"
+                  data-user-name="{{ $user->name }}"
+                  data-current-organization="{{ $user->organization ?? '' }}"
+                  onsubmit="return confirmOrganizationCorrection(this);">
+                @csrf
+                @method('PUT')
+                <label class="block text-sm font-semibold">所属
+                    <input type="text" name="organization" required maxlength="100" value="{{ old('organization', $user->organization) }}" class="mt-1 w-full border rounded px-3 py-2">
+                </label>
+                <p class="text-xs text-gray-500">保存すると、このユーザーの圃場と測定を見たり操作したりできる所属が変わることがあります。</p>
+                <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg">所属を保存</button>
+            </form>
             <form method="POST" action="{{ route('user-management.update', $user) }}" class="space-y-2">
                 @csrf
                 @method('PUT')
@@ -57,7 +68,7 @@
             @endif
         </div>
 
-        <div class="bg-white rounded-2xl shadow p-8">
+        <div class="bg-white rounded-2xl shadow p-8 mb-6">
             <h2 class="text-xl font-semibold mb-4">管理者権限の履歴</h2>
             @if($roleEvents->isEmpty())
                 <p class="text-gray-500">履歴はありません。</p>
@@ -84,6 +95,43 @@
                 </table>
             @endif
         </div>
+
+        <div class="bg-white rounded-2xl shadow p-8">
+            <h2 class="text-xl font-semibold mb-4">所属訂正の履歴</h2>
+            @if($organizationEvents->isEmpty())
+                <p class="text-gray-500">履歴はありません。</p>
+            @else
+                <table class="w-full text-sm">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-4 py-2 text-left font-semibold text-gray-700">日時</th>
+                            <th class="px-4 py-2 text-left font-semibold text-gray-700">内容</th>
+                            <th class="px-4 py-2 text-left font-semibold text-gray-700">操作した人</th>
+                            <th class="px-4 py-2 text-left font-semibold text-gray-700">IPアドレス</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200">
+                        @foreach($organizationEvents as $event)
+                            <tr>
+                                <td class="px-4 py-2 text-gray-900">{{ $event->created_at?->format('Y-m-d H:i') }}</td>
+                                <td class="px-4 py-2 text-gray-900">{{ $event->actionLabel() }}</td>
+                                <td class="px-4 py-2 text-gray-900">{{ $event->actor?->name ?? 'サーバー上のコマンド' }}</td>
+                                <td class="px-4 py-2 text-gray-900">{{ $event->ip_address ?? '-' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @endif
+        </div>
     </div>
 </div>
+<script>
+function confirmOrganizationCorrection(form) {
+    const name = form.dataset.userName || 'このユーザー';
+    const before = form.dataset.currentOrganization || '未入力';
+    const input = form.querySelector('[name="organization"]');
+    const after = (input && input.value.trim()) || '未入力';
+    return confirm(name + ' さんの所属を「' + before + '」から「' + after + '」に変更します。圃場と測定の共有範囲が変わることがあります。保存しますか？');
+}
+</script>
 @endsection
