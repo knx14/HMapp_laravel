@@ -15,7 +15,7 @@ class UserCsvExporter
      */
     public function header(): array
     {
-        return ['Cognito sub', 'ユーザー名', 'メールアドレス', '所属', '登録日', '更新日'];
+        return ['ユーザー名', 'メールアドレス', '所属', '登録圃場数', '測定点数', '登録日', '権限', 'Cognito sub', '更新日'];
     }
 
     /**
@@ -29,11 +29,14 @@ class UserCsvExporter
 
         foreach ($users as $user) {
             $this->putRow($out, [
-                (string) $user->cognito_sub,
                 (string) $user->name,
                 (string) $user->email,
                 (string) ($user->organization ?? ''),
+                (string) ($user->registered_farm_count ?? 0),
+                (string) ($user->measurement_point_count ?? 0),
                 $this->timestamp($user->created_at),
+                $user->isAdmin() ? '管理者' : '一般',
+                (string) $user->cognito_sub,
                 $this->timestamp($user->updated_at),
             ]);
         }
