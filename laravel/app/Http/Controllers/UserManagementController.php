@@ -6,6 +6,7 @@ use App\Http\Requests\UpdateUserOrganizationRequest;
 use App\Models\AdminRoleEvent;
 use App\Models\AppUser;
 use App\Models\OrganizationCorrectionEvent;
+use App\Models\Upload;
 use App\Services\Admin\AdminRoleService;
 use App\Services\Admin\OrganizationCorrectionService;
 use App\Services\Cognito\CognitoAuthException;
@@ -43,7 +44,19 @@ class UserManagementController extends Controller
             $query->where('role', $role);
         }
 
-        $users = $query->orderByDesc('id')->paginate(20);
+        $users = $query
+            ->withCount([
+                'farms as registered_farm_count' => function (Builder $farms): void {
+                    $farms->whereNull('farms.hidden_at');
+                },
+                'ownedUploads as measurement_point_count' => function (Builder $uploads): void {
+                    $uploads->whereNull('farms.hidden_at')
+                        ->where('uploads.status', Upload::STATUS_COMPLETED)
+                        ->whereHas('analysisResult');
+                },
+            ])
+            ->orderByDesc('id')
+            ->paginate(20);
 
         return view('user_management.index', [
             'users' => $users,

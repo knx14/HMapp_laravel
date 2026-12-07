@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class AppUser extends Authenticatable
 {
@@ -60,6 +61,14 @@ class AppUser extends Authenticatable
 	public function farms(): HasMany
 	{
 		return $this->hasMany(Farm::class);
+	}
+
+	/**
+	 * このユーザーが所有する圃場の測定。共有先としての圃場は含まない。
+	 */
+	public function ownedUploads(): HasManyThrough
+	{
+		return $this->hasManyThrough(Upload::class, Farm::class);
 	}
 
 	/**

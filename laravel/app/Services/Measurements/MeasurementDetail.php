@@ -35,6 +35,7 @@ class MeasurementDetail
 
         return [
             'id' => $upload->id,
+            'show_measurement_id' => $user->isAdmin(),
             'farm' => [
                 'id' => $farm->id,
                 'name' => $farm->farm_name,

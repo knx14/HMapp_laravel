@@ -152,6 +152,7 @@
                                 <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">測定日</th>
                                 <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">測定番号</th>
                                 @if($isAdmin)
+                                    <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">測定ID</th>
                                     <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">削除日時</th>
                                 @endif
                             </tr>
@@ -169,6 +170,7 @@
                                     <td class="px-6 py-4 text-sm">{{ $upload->measuredAtLabel() }}</td>
                                     <td class="px-6 py-4 text-sm">{{ $upload->measurement_number }}</td>
                                     @if($isAdmin)
+                                        <td class="px-6 py-4 text-sm">{{ $upload->id }}</td>
                                         <td class="px-6 py-4 text-sm">{{ $upload->deleted_at?->copy()->timezone(config('measurements.display_timezone'))->format('Y-m-d H:i:s') }}</td>
                                     @endif
                                 </tr>
@@ -369,6 +371,7 @@
             ['栽培方法', data.farm.cultivation_method ?? '-'],
             ['作物種別', data.farm.crop_type ?? '-'],
             ['測定番号', data.measurement_number ?? '-'],
+            ...(data.show_measurement_id ? [['測定ID', data.id]] : []),
             ['測定日時', data.measured_at || '-'],
             ...(data.values || []).map((item) => [item.parameter, formatValue(item)]),
             ['推定日時', data.estimated_at ?? '-'],
