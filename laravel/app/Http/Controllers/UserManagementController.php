@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\UpdateUserOrganizationRequest;
+use App\Models\AdminRoleEvent;
 use App\Models\AppUser;
+use App\Models\OrganizationCorrectionEvent;
 use App\Services\Admin\AdminRoleService;
+use App\Services\Admin\OrganizationCorrectionService;
 use App\Services\Cognito\CognitoAuthException;
 use App\Services\Users\UserAdminService;
 use App\Services\Users\UserCsvExporter;
@@ -63,7 +67,31 @@ class UserManagementController extends Controller
         return view('user_management.show', [
             'user' => $user,
             'roleEvents' => $user->adminRoleEvents()->with('actor')->limit(50)->get(),
+            'organizationEvents' => $user->organizationCorrectionEvents()->with('actor')->limit(50)->get(),
         ]);
+    }
+
+    /**
+     * 対象ユーザーの所属だけを訂正する。氏名とメールの update とは別入口。
+     */
+    public function updateOrganization(UpdateUserOrganizationRequest $request, AppUser $user, OrganizationCorrectionService $corrections): JsonResponse|RedirectResponse
+    {
+        $corrections->correct($user, $request->user(), $request->validated('organization'), [
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
+        $user->refresh();
+        $message = '所属を保存しました。';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+                'data' => $this->present($user, $request->user()),
+            ]);
+        }
+
+        return redirect()->route('user-management.show', $user)->with('success', $message);
     }
 
     public function update(Request $request, AppUser $user, UserAdminService $admin): JsonResponse|RedirectResponse
@@ -209,6 +237,7 @@ class UserManagementController extends Controller
     private function present(AppUser $user, AppUser $actor): array
     {
         $events = $user->adminRoleEvents()->with('actor')->limit(50)->get();
+        $organizationEvents = $user->organizationCorrectionEvents()->with('actor')->limit(50)->get();
 
         return [
             'id' => $user->id,
@@ -221,12 +250,21 @@ class UserManagementController extends Controller
             'is_self' => $user->is($actor),
             'can_revoke' => $user->isAdmin() && ! $user->is($actor),
             'created_at' => $user->created_at?->copy()->timezone(config('measurements.display_timezone'))->format('Y-m-d H:i'),
-            'events' => $events->map(fn ($event) => [
-                'at' => $event->created_at?->timezone(config('measurements.display_timezone'))->format('Y-m-d H:i'),
-                'label' => $event->actionLabel(),
-                'actor' => $event->actor?->name ?? 'サーバー上のコマンド',
-                'ip' => $event->ip_address,
-            ])->all(),
+            'events' => $events->map(fn ($event) => $this->eventPayload($event))->all(),
+            'organization_events' => $organizationEvents->map(fn ($event) => $this->eventPayload($event))->all(),
+        ];
+    }
+
+    /**
+     * @return array{at: string|null, label: string, actor: string, ip: string|null}
+     */
+    private function eventPayload(AdminRoleEvent|OrganizationCorrectionEvent $event): array
+    {
+        return [
+            'at' => $event->created_at?->timezone(config('measurements.display_timezone'))->format('Y-m-d H:i'),
+            'label' => $event->actionLabel(),
+            'actor' => $event->actor?->name ?? 'サーバー上のコマンド',
+            'ip' => $event->ip_address,
         ];
     }
 
