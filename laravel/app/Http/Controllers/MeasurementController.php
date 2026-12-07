@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MeasurementController extends Controller
@@ -45,8 +46,56 @@ class MeasurementController extends Controller
             'filters' => $filters,
             'isAdmin' => $user->isAdmin(),
             'trashedOptions' => MeasurementFilters::TRASHED_OPTIONS,
-            'pendingUploads' => $user->isAdmin() ? $this->pendingUploads() : collect(),
         ]);
+    }
+
+    /**
+     * GET /measurements/pending
+     * 推定結果の入力待ち。完了一覧とは別の管理者画面。
+     */
+    public function pending(): View
+    {
+        return view('measurements.pending', [
+            'pendingUploads' => $this->pendingUploads(),
+        ]);
+    }
+
+    /**
+     * 入力待ちの測定を1件ずつ論理削除する前の確認。日付や状態では選ばない。
+     */
+    public function confirmPendingDeletion(Request $request, int $upload): View|RedirectResponse
+    {
+        $this->ensureAdmin($request);
+        $model = $this->pendingDeletionTarget($upload);
+
+        if ($this->pendingDeletionRefused($model, $model->status)) {
+            return $this->pendingDeletionReconfirm();
+        }
+
+        return view('measurements.pending-delete', [
+            'upload' => $model,
+            'statusLabel' => $this->pendingStatusLabel($model),
+        ]);
+    }
+
+    /**
+     * 確認画面の状態のまま、未削除の uploaded / processing だけを論理削除する。
+     */
+    public function destroyPending(Request $request, int $upload): RedirectResponse
+    {
+        $this->ensureAdmin($request);
+        $expected = $request->input('status');
+        $model = $this->pendingDeletionTarget($upload);
+
+        if (! is_string($expected) || $this->pendingDeletionRefused($model, $expected)) {
+            return $this->pendingDeletionReconfirm();
+        }
+
+        $this->deleter->delete($model);
+
+        return redirect()
+            ->route('measurements.pending')
+            ->with('success', '測定を削除しました。');
     }
 
     /**
@@ -221,6 +270,43 @@ class MeasurementController extends Controller
         if ($upload->trashed()) {
             abort(response()->json(['message' => '削除済みの測定は変更できません。'], 409));
         }
+    }
+
+    private function ensureAdmin(Request $request): void
+    {
+        $user = $request->user();
+
+        if (! $user instanceof AppUser || ! $user->isAdmin()) {
+            abort(403, '管理者のみ利用できます。');
+        }
+    }
+
+    private function pendingDeletionTarget(int $id): Upload
+    {
+        return Upload::withTrashed()->with('farm')->findOrFail($id);
+    }
+
+    private function pendingDeletionRefused(Upload $upload, string $expectedStatus): bool
+    {
+        return $upload->trashed()
+            || ! in_array($upload->status, [Upload::STATUS_UPLOADED, Upload::STATUS_PROCESSING], true)
+            || $upload->status !== $expectedStatus;
+    }
+
+    private function pendingDeletionReconfirm(): RedirectResponse
+    {
+        return redirect()
+            ->route('measurements.pending')
+            ->with('error', '削除しませんでした。測定の状態を確認してから、もう一度操作してください。');
+    }
+
+    private function pendingStatusLabel(Upload $upload): string
+    {
+        return match ($upload->status) {
+            Upload::STATUS_UPLOADED => 'アップロード済み',
+            Upload::STATUS_PROCESSING => '処理中',
+            default => $upload->status,
+        };
     }
 
     /**

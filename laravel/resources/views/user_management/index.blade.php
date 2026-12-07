@@ -86,7 +86,8 @@
                                 <th class="px-6 py-4 text-left">
                                     <input type="checkbox" id="user-select-all" class="rounded" aria-label="このページをすべて選択">
                                 </th>
-                                <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">Cognito Sub</th>
+                                <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">登録圃場数</th>
+                                <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">測定点数</th>
                                 <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">ユーザー名</th>
                                 <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">メールアドレス</th>
                                 <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">所属</th>
@@ -100,7 +101,8 @@
                                     <td class="px-6 py-4">
                                         <input type="checkbox" name="user_ids[]" value="{{ $user->id }}" form="user-export-form" class="user-row-check rounded" aria-label="選択">
                                     </td>
-                                    <td class="px-6 py-4 text-sm text-gray-900">{{ $user->cognito_sub ?? '-' }}</td>
+                                    <td class="px-6 py-4 text-sm text-gray-900">{{ $user->registered_farm_count }}</td>
+                                    <td class="px-6 py-4 text-sm text-gray-900">{{ $user->measurement_point_count }}</td>
                                     <td class="px-6 py-4 text-sm text-gray-900">{{ $user->name ?? '-' }}</td>
                                     <td class="px-6 py-4 text-sm text-gray-900">{{ $user->email ?? '-' }}</td>
                                     <td class="px-6 py-4 text-sm text-gray-900">{{ $user->organization ?? '未入力' }}</td>
