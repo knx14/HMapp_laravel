@@ -145,6 +145,7 @@
 <script>
     const API_KEY = @json(config('services.google.maps_api_key'));
     const MIN_POINTS = 4;
+    const IS_EDIT = @json($isEdit);
 
     document.addEventListener('DOMContentLoaded', function() {
         const ownerFilter = document.getElementById('ownerFilter');
@@ -159,22 +160,70 @@
             });
         }
 
-        initBoundaryEditor().catch(error => {
-            console.error(error);
-            const mapError = document.getElementById('mapError');
-            mapError.textContent = '地図を読み込めませんでした。境界なしで保存すると仮登録になります。';
-            mapError.classList.remove('hidden');
-        });
+        initBoundaryEditor().catch(showMapProblem);
     });
+
+    function mapProblemMessage(error) {
+        switch (error && error.message) {
+            case 'missing api key':
+                return '地図のAPIキーが設定されていません。境界は追加できません。';
+            case 'map script':
+                return '地図スクリプトを読み込めませんでした。通信状況を確認して、ページを再読み込みしてください。';
+            case 'map auth':
+                return '地図の認証に失敗しました。APIキー、許可リファラー、Maps JavaScript API、請求の設定を確認してください。';
+            case 'map timeout':
+                return '地図の読み込みがタイムアウトしました。ページを再読み込みしてください。';
+            default:
+                return '地図の初期化に失敗しました。ページを再読み込みしてください。';
+        }
+    }
+
+    function showMapProblem(error) {
+        console.error(error);
+        const mapError = document.getElementById('mapError');
+        if (!mapError) {
+            return;
+        }
+        mapError.textContent = mapProblemMessage(error);
+        mapError.classList.remove('hidden');
+    }
 
     function loadGoogleMapsAPI() {
         return new Promise((resolve, reject) => {
+            let settled = false;
+            let timer = null;
+
+            function fail(error) {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                clearTimeout(timer);
+                reject(error);
+            }
+
+            function succeed() {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                clearTimeout(timer);
+                resolve();
+            }
+
+            window.gm_authFailure = () => {
+                const error = new Error('map auth');
+                showMapProblem(error);
+                fail(error);
+            };
+            timer = setTimeout(() => fail(new Error('map timeout')), 20000);
+
             if (!API_KEY) {
-                reject(new Error('missing api key'));
+                fail(new Error('missing api key'));
                 return;
             }
-            if (window.google && window.google.maps && window.google.maps.Map) {
-                resolve();
+            if (window.google && window.google.maps && window.google.maps.Map && window.google.maps.geometry) {
+                succeed();
                 return;
             }
             const callback = `hmMapsReady_${Date.now()}`;
@@ -185,9 +234,9 @@
                         await google.maps.importLibrary('maps');
                         await google.maps.importLibrary('geometry');
                     }
-                    resolve();
+                    succeed();
                 } catch (error) {
-                    reject(error);
+                    fail(error);
                 }
             };
             const script = document.createElement('script');
@@ -195,7 +244,7 @@
             script.async = true;
             script.onerror = () => {
                 delete window[callback];
-                reject(new Error('map script'));
+                fail(new Error('map script'));
             };
             document.head.appendChild(script);
         });
@@ -220,7 +269,8 @@
 
         await loadGoogleMapsAPI();
 
-        const map = new google.maps.Map(document.getElementById('boundaryMap'), {
+        const mapElement = document.getElementById('boundaryMap');
+        const map = new google.maps.Map(mapElement, {
             center: initial[0] || { lat: 35.6762, lng: 139.6503 },
             zoom: initial.length ? 17 : 10,
             mapTypeId: google.maps.MapTypeId.SATELLITE,
@@ -231,15 +281,49 @@
 
         const polygon = new google.maps.Polygon({
             map,
-            paths: initial,
-            editable: true,
             strokeColor: '#FF0000',
             strokeOpacity: 0.8,
             strokeWeight: 3,
             fillColor: '#FF0000',
             fillOpacity: 0.25,
         });
+        // 空配列を paths に渡すとパス自体が作られず getPath() が undefined になる。
+        // setPath は頂点が 0 個でもパスを 1 本作る。既存の頂点はその配列のまま載せる。
+        polygon.setPath(initial);
         const path = polygon.getPath();
+        if (!path || path.getLength() !== initial.length) {
+            throw new Error('map init');
+        }
+        polygon.setEditable(true);
+
+        let userAdjustedMap = false;
+        const markMapAdjusted = () => { userAdjustedMap = true; };
+        ['pointerdown', 'wheel', 'keydown', 'touchstart'].forEach((type) => {
+            mapElement.addEventListener(type, markMapAdjusted, { passive: true });
+        });
+
+        function requestCurrentLocation(automatic) {
+            if (!navigator.geolocation) {
+                if (!automatic) {
+                    alert('この端末では現在地を取得できません。');
+                }
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    if (automatic && userAdjustedMap) {
+                        return;
+                    }
+                    map.setCenter({ lat: position.coords.latitude, lng: position.coords.longitude });
+                    map.setZoom(18);
+                },
+                () => {
+                    if (!automatic) {
+                        alert('現在地を取得できませんでした。');
+                    }
+                }
+            );
+        }
 
         function sync() {
             const points = path.getArray().map(latLng => ({ lat: latLng.lat(), lng: latLng.lng() }));
@@ -267,21 +351,16 @@
         });
 
         document.getElementById('undoPointBtn').addEventListener('click', () => {
+            markMapAdjusted();
             if (path.getLength() > 0) path.pop();
         });
-        document.getElementById('clearPointsBtn').addEventListener('click', () => path.clear());
+        document.getElementById('clearPointsBtn').addEventListener('click', () => {
+            markMapAdjusted();
+            path.clear();
+        });
         document.getElementById('currentLocationBtn').addEventListener('click', () => {
-            if (!navigator.geolocation) {
-                alert('この端末では現在地を取得できません。');
-                return;
-            }
-            navigator.geolocation.getCurrentPosition(
-                position => {
-                    map.setCenter({ lat: position.coords.latitude, lng: position.coords.longitude });
-                    map.setZoom(18);
-                },
-                () => alert('現在地を取得できませんでした。')
-            );
+            markMapAdjusted();
+            requestCurrentLocation(false);
         });
 
         if (initial.length) {
@@ -299,6 +378,10 @@
         });
 
         sync();
+
+        if (!IS_EDIT && initial.length === 0) {
+            requestCurrentLocation(true);
+        }
     }
 </script>
 @endsection
