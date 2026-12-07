@@ -140,6 +140,8 @@
             <div id="user-modal-error" class="hidden bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4"></div>
             <div id="user-modal-body" class="hidden space-y-6">
                 <dl class="grid grid-cols-3 gap-x-4 gap-y-2 text-sm">
+                    <dt class="font-semibold text-gray-600">ユーザー名</dt>
+                    <dd id="user-detail-name" class="col-span-2"></dd>
                     <dt class="font-semibold text-gray-600">Cognito Sub</dt>
                     <dd id="user-detail-sub" class="col-span-2"></dd>
                     <dt class="font-semibold text-gray-600">登録日</dt>
@@ -149,7 +151,13 @@
                     <dt class="font-semibold text-gray-600">権限</dt>
                     <dd id="user-detail-role" class="col-span-2"></dd>
                 </dl>
-                <p class="text-xs text-gray-500">所属は本人が設定します。管理者は変更できません。</p>
+                <form id="user-organization-form" class="space-y-3 border-t border-gray-200 pt-4">
+                    <label class="block text-sm font-semibold">所属
+                        <input type="text" name="organization" required maxlength="100" class="mt-1 w-full border rounded px-3 py-2">
+                    </label>
+                    <p class="text-xs text-gray-500">保存すると、このユーザーの圃場と測定を見たり操作したりできる所属が変わることがあります。</p>
+                    <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg">所属を保存</button>
+                </form>
                 <form id="user-name-form" class="space-y-3 border-t border-gray-200 pt-4">
                     <label class="block text-sm font-semibold">ユーザー名
                         <input type="text" name="name" required maxlength="255" class="mt-1 w-full border rounded px-3 py-2">
@@ -170,6 +178,10 @@
                     <h4 class="font-semibold mb-3">管理者権限の履歴</h4>
                     <div id="user-detail-events" class="text-sm text-gray-600"></div>
                 </div>
+                <div class="border-t border-gray-200 pt-4">
+                    <h4 class="font-semibold mb-3">所属訂正の履歴</h4>
+                    <div id="user-detail-organization-events" class="text-sm text-gray-600"></div>
+                </div>
             </div>
         </div>
     </div>
@@ -184,6 +196,7 @@
     const body = document.getElementById('user-modal-body');
     const nameForm = document.getElementById('user-name-form');
     const emailForm = document.getElementById('user-email-form');
+    const organizationForm = document.getElementById('user-organization-form');
     const revokeForm = document.getElementById('user-revoke-form');
     let currentId = null;
 
@@ -266,23 +279,29 @@
 
     function render(data) {
         body.classList.remove('hidden');
+        document.getElementById('user-detail-name').textContent = data.name || 'このユーザー';
         document.getElementById('user-detail-sub').textContent = data.cognito_sub || '-';
         document.getElementById('user-detail-created').textContent = data.created_at || '-';
         document.getElementById('user-detail-organization').textContent = data.organization || '未入力';
         document.getElementById('user-detail-role').textContent = data.role_label;
         nameForm.name.value = data.name || '';
         emailForm.email.value = data.email || '';
+        organizationForm.organization.value = data.organization || '';
         revokeForm.action = `/users/${data.id}/revoke-admin`;
         revokeForm.classList.toggle('hidden', !data.can_revoke);
-        const events = document.getElementById('user-detail-events');
-        events.replaceChildren();
-        if (!data.events || data.events.length === 0) {
-            events.textContent = '履歴はありません。';
+        fillEvents(document.getElementById('user-detail-events'), data.events);
+        fillEvents(document.getElementById('user-detail-organization-events'), data.organization_events);
+    }
+
+    function fillEvents(container, rows) {
+        container.replaceChildren();
+        if (!rows || rows.length === 0) {
+            container.textContent = '履歴はありません。';
             return;
         }
         const table = document.createElement('table');
         table.className = 'w-full';
-        data.events.forEach((event) => {
+        rows.forEach((event) => {
             const row = document.createElement('tr');
             [event.at, event.label, event.actor, event.ip || '-'].forEach((text) => {
                 const cell = document.createElement('td');
@@ -292,11 +311,32 @@
             });
             table.appendChild(row);
         });
-        events.appendChild(table);
+        container.appendChild(table);
     }
 
     nameForm.addEventListener('submit', (event) => save(event, nameForm, { name: nameForm.name.value }));
     emailForm.addEventListener('submit', (event) => save(event, emailForm, { email: emailForm.email.value }));
+    organizationForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!currentId) return;
+        const name = document.getElementById('user-detail-name').textContent || 'このユーザー';
+        const before = document.getElementById('user-detail-organization').textContent || '未入力';
+        const after = organizationForm.organization.value.trim() || '未入力';
+        if (!confirm(name + ' さんの所属を「' + before + '」から「' + after + '」に変更します。圃場と測定の共有範囲が変わることがあります。保存しますか？')) {
+            return;
+        }
+        errorBox.classList.add('hidden');
+        try {
+            const json = await request(`/users/${currentId}/organization`, 'PUT', {
+                organization: organizationForm.organization.value,
+            });
+            render(json.data);
+            alert(json.message || '所属を保存しました。一覧の表示は再読み込みで更新されます。');
+        } catch (error) {
+            errorBox.textContent = error.message;
+            errorBox.classList.remove('hidden');
+        }
+    });
 
     async function save(event, form, payload) {
         event.preventDefault();

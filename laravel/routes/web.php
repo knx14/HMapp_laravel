@@ -111,6 +111,7 @@ Route::middleware(['auth', 'organization', 'admin'])->group(function () {
     Route::post('/users/delete', [UserManagementController::class, 'destroySelected'])->name('user-management.destroy-selected');
     Route::get('/users/{user}', [UserManagementController::class, 'show'])->name('user-management.show');
     Route::put('/users/{user}', [UserManagementController::class, 'update'])->name('user-management.update');
+    Route::put('/users/{user}/organization', [UserManagementController::class, 'updateOrganization'])->name('user-management.organization');
     Route::post('/users/{user}/revoke-admin', [UserManagementController::class, 'revokeAdmin'])->name('user-management.revoke-admin');
 
     Route::put('/measurements/{upload}', [MeasurementController::class, 'update'])
