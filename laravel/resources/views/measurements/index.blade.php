@@ -68,38 +68,6 @@
             </form>
         </div>
 
-        @if($isAdmin)
-            {{-- 旧アップロード管理の手動登録・結果入力 --}}
-            <div class="bg-white rounded-2xl shadow p-8 mb-8">
-                <div class="flex flex-wrap justify-between items-center gap-4 mb-4">
-                    <h2 class="text-xl font-semibold text-gray-800">推定結果の入力待ち</h2>
-                    <a href="{{ route('upload-management.create') }}" class="inline-flex items-center bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition">
-                        測定を手動で登録
-                    </a>
-                </div>
-                @if($pendingUploads->isEmpty())
-                    <p class="text-gray-500">入力待ちの測定はありません。</p>
-                @else
-                    <ul class="divide-y divide-gray-200">
-                        @foreach($pendingUploads as $pending)
-                            <li class="py-3 flex flex-wrap items-center justify-between gap-2">
-                                <div class="text-sm text-gray-800">
-                                    <span class="font-medium">ID: {{ $pending->id }}</span>
-                                    <span class="ml-2">{{ $pending->farm?->farm_name ?? '-' }}</span>
-                                    <span class="ml-2 text-gray-600">{{ $pending->measuredAtLabel() }}</span>
-                                </div>
-                                @if($pending->status === \App\Models\Upload::STATUS_PROCESSING && $pending->analysisResult)
-                                    <a href="{{ route('estimation-results.input-result-value', ['farm' => $pending->farm_id, 'analysisResult' => $pending->analysisResult->id]) }}" class="text-blue-600 hover:text-blue-800 font-semibold text-sm">測定値を入力</a>
-                                @else
-                                    <a href="{{ route('estimation-results.input', ['farm' => $pending->farm_id]) }}?upload_id={{ $pending->id }}" class="text-blue-600 hover:text-blue-800 font-semibold text-sm">測定点を入力</a>
-                                @endif
-                            </li>
-                        @endforeach
-                    </ul>
-                @endif
-            </div>
-        @endif
-
         <form id="measurement-export-form" method="POST" action="{{ route('measurements.export') }}">
             @csrf
             @foreach($filters->toQuery() as $name => $value)
@@ -115,6 +83,7 @@
                     <p class="text-gray-600 mt-1">全{{ $uploads->total() }}件中 {{ $uploads->firstItem() ?? 0 }}-{{ $uploads->lastItem() ?? 0 }}件を表示。行をクリックすると詳細を表示します。</p>
                     @if($isAdmin)
                         <p class="text-gray-500 text-sm mt-1">管理者の CSV には生データ（実数・虚数）が付きます。1回 {{ config('measurements.admin_export_limit') }} 件までです。</p>
+                        <a href="{{ route('measurements.pending') }}" class="inline-block mt-2 text-sm text-blue-600 hover:text-blue-800">推定結果の入力待ち</a>
                     @endif
                 </div>
                 <div class="flex flex-wrap gap-3">

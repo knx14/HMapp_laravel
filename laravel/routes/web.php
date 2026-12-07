@@ -114,11 +114,18 @@ Route::middleware(['auth', 'organization', 'admin'])->group(function () {
     Route::put('/users/{user}/organization', [UserManagementController::class, 'updateOrganization'])->name('user-management.organization');
     Route::post('/users/{user}/revoke-admin', [UserManagementController::class, 'revokeAdmin'])->name('user-management.revoke-admin');
 
+    Route::get('/measurements/pending', [MeasurementController::class, 'pending'])->name('measurements.pending');
+    Route::get('/measurements/pending/{upload}/delete', [MeasurementController::class, 'confirmPendingDeletion'])
+        ->whereNumber('upload')
+        ->name('measurements.pending.delete');
+    Route::post('/measurements/pending/{upload}/delete', [MeasurementController::class, 'destroyPending'])
+        ->whereNumber('upload')
+        ->name('measurements.pending.destroy');
     Route::put('/measurements/{upload}', [MeasurementController::class, 'update'])
         ->whereNumber('upload')
         ->name('measurements.update');
 
-    // 旧アップロード管理の一覧は測定データ閲覧に統合した
+    // 旧アップロード管理の一覧は測定データ閲覧に統合した。入力待ちだけ別画面。
     Route::redirect('/uploads', '/measurements')->name('upload-management.index');
     Route::get('/uploads/create', [UploadManagementController::class, 'create'])->name('upload-management.create');
     Route::post('/uploads', [UploadManagementController::class, 'store'])->name('upload-management.store');
